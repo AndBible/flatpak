@@ -29,7 +29,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Apart from the build, because this needs gh, which the pinned build image is not known to have, and no signing key.
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      url: ${{ steps.release.outputs.url }}
+      sha256: ${{ steps.release.outputs.sha256 }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Select the release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=()
+          if [[ -n "$TAG" ]]; then args+=(--tag="$TAG"); fi
+          if [[ "$FORCE" == true ]]; then args+=(--force); fi
+          python3 scripts/release_info.py select --site https://flatpak.andbible.org "${args[@]}"
+      - name: Verify the build attestation of the tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          URL: ${{ steps.release.outputs.url }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: scripts/verify-source.sh "$TAG" "$URL" "$SHA256"
+
   build:
+    needs: verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -50,22 +87,11 @@ jobs:
           persist-credentials: false
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
-      - name: Select the release
-        id: release
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          FORCE: ${{ inputs.force }}
-        run: |
-          args=()
-          if [[ -n "$TAG" ]]; then args+=(--tag="$TAG"); fi
-          if [[ "$FORCE" == true ]]; then args+=(--force); fi
-          python3 scripts/release_info.py select --site https://flatpak.andbible.org "${args[@]}"
       - name: Prepare the manifest and metadata
         env:
-          TAG: ${{ steps.release.outputs.tag }}
-          URL: ${{ steps.release.outputs.url }}
-          SHA256: ${{ steps.release.outputs.sha256 }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          URL: ${{ needs.verify.outputs.url }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
         run: scripts/prepare.sh "$TAG" "$URL" "$SHA256" builddir
       - name: Validate metadata
         run: |
@@ -76,7 +102,7 @@ jobs:
       - name: Sign and assemble the site
         env:
           FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
-          TAG: ${{ steps.release.outputs.tag }}
+          TAG: ${{ needs.verify.outputs.tag }}
         run: |
           : "${FLATPAK_GPG_PRIVATE_KEY:?The signing environment secret is missing}"
           GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/flatpak-gpg.XXXXXXXX")

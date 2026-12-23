@@ -13,6 +13,53 @@ class WorkflowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.publish = (WORKFLOWS / 'publish.yml').read_text()
         cls.check = (WORKFLOWS / 'check.yml').read_text()
+        cls.jobs = dict(re.findall(r'(?ms)^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)', cls.publish.split('\njobs:\n', 1)[1]))
+
+    def step(self, job, name):
+        return self.jobs[job].split(f'      - name: {name}\n', 1)[1].split('\n      - ', 1)[0]
+
+    def test_nothing_is_built_or_signed_before_the_attestation_is_verified(self):
+        self.assertEqual(list(self.jobs), ['verify', 'build', 'deploy'])
+        self.assertRegex(self.jobs['build'], r'(?m)^    needs: verify$')
+        self.assertRegex(self.jobs['deploy'], r'(?m)^    needs: build$')
+        # A failed or skipped job stops the jobs that need it, unless a condition or a step says otherwise.
+        self.assertNotRegex(self.publish, r'continue-on-error|always\(\)|failure\(\)|cancelled\(\)')
+        self.assertEqual(re.findall(r'(?m)^ +(?:- )?if: .*$', self.publish),
+                         ["    if: github.ref == 'refs/heads/main'"] * 2)
+
+    def test_verify_job_checks_the_selected_release(self):
+        step = self.step('verify', 'Verify the build attestation of the tarball')
+        self.assertEqual(step.rstrip('\n'), '''\
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          URL: ${{ steps.release.outputs.url }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: scripts/verify-source.sh "$TAG" "$URL" "$SHA256"''')
+        self.assertIn('        id: release\n', self.step('verify', 'Select the release'))
+        self.assertIn('''    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      url: ${{ steps.release.outputs.url }}
+      sha256: ${{ steps.release.outputs.sha256 }}
+''', self.jobs['verify'])
+
+    def test_build_uses_exactly_the_verified_tarball(self):
+        self.assertIn('''        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          URL: ${{ needs.verify.outputs.url }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: scripts/prepare.sh "$TAG" "$URL" "$SHA256" builddir''',
+                      self.step('build', 'Prepare the manifest and metadata'))
+        self.assertIn('          TAG: ${{ needs.verify.outputs.tag }}\n',
+                      self.step('build', 'Sign and assemble the site'))
+        # Selecting again could pick a release that was published after the verification.
+        self.assertNotRegex(self.jobs['build'], r'release_info\.py|steps\.release|inputs\.')
+
+    def test_verify_job_runs_on_the_plain_runner_without_the_signing_environment(self):
+        job = self.jobs['verify']
+        self.assertRegex(job, r'(?m)^    runs-on: ubuntu-24\.04$')
+        self.assertNotRegex(job, r'(?m)^    (environment|container|permissions):')
+        self.assertNotIn('secrets.', job)
 
     def test_every_action_and_image_is_pinned(self):
         for text in (self.publish, self.check):
@@ -52,9 +99,9 @@ class WorkflowTest(unittest.TestCase):
                 self.assertNotIn('${{', command)
 
     def test_publish_build_guards_and_concurrency(self):
-        build = self.publish.split('  build:\n', 1)[1].split('\n  deploy:', 1)[0]
-        self.assertRegex(build, r"(?m)^    if: github\.ref == 'refs/heads/main'$")
-        self.assertRegex(build, r'(?m)^    environment: signing$')
+        for job in ('verify', 'build'):
+            self.assertRegex(self.jobs[job], r"(?m)^    if: github\.ref == 'refs/heads/main'$")
+        self.assertRegex(self.jobs['build'], r'(?m)^    environment: signing$')
         self.assertRegex(self.publish, r'(?m)^concurrency:\n  group: publish\n  cancel-in-progress: false$')
 
     def test_select_step_force_is_wired_and_controls_real_shell(self):
