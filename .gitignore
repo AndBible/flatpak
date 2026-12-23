@@ -1,0 +1,13 @@
+# Local environment data, never committed.
+.env
+# flatpak-builder working directories and build results.
+/.flatpak-builder/
+/builddir/
+/repo/
+/_site/
+*.flatpak
+# Signing material must never end up in the repository.
+*.key
+*secret*.asc
+/gnupg/
+__pycache__/

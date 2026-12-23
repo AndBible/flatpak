@@ -1,0 +1,92 @@
+import io
+import ssl
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
+from urllib.error import HTTPError, URLError
+
+from scripts import release_info as info
+
+
+def release(build, *, tag=None, complete=True, digest='sha256:' + 'a' * 64, draft=False, prerelease=False, url=None):
+    tag = tag or f'production-{build}'
+    name = f'andbible-desktop-{tag}-linux-x64.tar.gz'
+    return dict(tag_name=tag, draft=draft, prerelease=prerelease, assets=[dict(
+        name=name, digest=digest, browser_download_url=url or
+        f'https://github.com/AndBible/and-bible/releases/download/{tag}/{name}')]
+        if complete else [dict(name='android.apk')])
+
+
+class ReleaseTest(unittest.TestCase):
+    def test_picks_highest_build_not_first_listed(self):
+        self.assertEqual(info.select_release([release(n) for n in (1295, 1297, 1296)], None).build, 1297)
+
+    def test_skips_newest_release_without_the_tarball(self):
+        self.assertEqual(info.select_release([release(1297, complete=False), release(1296)], None).build, 1296)
+
+    def test_ignores_beta_test_draft_and_prerelease(self):
+        releases = [release(1), release(2, draft=True), release(3, prerelease=True),
+                    release(4, tag='beta-4'), release(5, tag='test-5')]
+        self.assertEqual(info.select_release(releases, None).build, 1)
+
+    def test_explicit_tag_is_used(self):
+        self.assertEqual(info.select_release([release(1296), release(1295)], 'production-1295').build, 1295)
+
+    def test_explicit_tag_without_tarball_is_an_error(self):
+        with self.assertRaisesRegex(info.ReleaseError, 'tarball'):
+            info.select_release([release(1296), release(1295, complete=False)], 'production-1295')
+
+    def test_beta_tag_is_an_error(self):
+        for tag in ('beta-1293', 'production-', 'production-1x'):
+            with self.subTest(tag=tag), self.assertRaises(info.ReleaseError):
+                info.select_release([release(1296)], tag)
+
+    def test_missing_or_malformed_digest_is_an_error(self):
+        for digest in (None, 'sha512:' + 'a' * 64, 'sha256:abc'):
+            with self.subTest(digest=digest), self.assertRaisesRegex(info.ReleaseError, 'digest'):
+                info.select_release([release(1295), release(1296, digest=digest)], None)
+
+    def test_unexpected_download_url_is_an_error(self):
+        with self.assertRaisesRegex(info.ReleaseError, 'URL'):
+            info.select_release([release(1296, url='https://example.org/release.tar.gz')], None)
+
+    def test_live_build_404_is_none(self):
+        def missing(url, **kwargs):
+            raise HTTPError(url, 404, 'not found', {}, None)
+        self.assertIsNone(info.live_build('https://example.org/', missing))
+
+    def test_live_build_500_and_timeout_and_garbage_raise(self):
+        for error in (HTTPError('https://example.org', 500, 'server error', {}, None), TimeoutError(),
+                      URLError(ssl.SSLError('TLS failed'))):
+            def unavailable(*args, **kwargs):
+                raise error
+            with self.subTest(error=error), self.assertRaises(info.ReleaseError):
+                info.live_build('https://example.org', unavailable)
+        for data in (b'garbage', b'production-1296\nproduction-1295\n', b'\xff'):
+            with self.subTest(data=data), self.assertRaises(info.ReleaseError):
+                info.live_build('https://example.org', lambda *a, **k: io.BytesIO(data))
+
+    def test_live_build_reads_the_tag(self):
+        self.assertEqual(info.live_build('https://example.org/', lambda *a, **k: io.BytesIO(b'production-1296\n')), 1296)
+
+    def test_lower_build_is_refused(self):
+        with self.assertRaisesRegex(info.ReleaseError, 'downgrade'):
+            info.check_not_downgrade(1295, 1296, False)
+
+    def test_same_build_is_allowed(self):
+        info.check_not_downgrade(1296, 1296, False)
+
+    def test_force_allows_lower_build_without_reading_live(self):
+        with (patch.object(info, 'fetch_releases', return_value=[release(1295)]),
+              patch.object(info, 'live_build', side_effect=AssertionError('live site read')),
+              patch.dict('os.environ', {'GITHUB_OUTPUT': ''}), redirect_stdout(io.StringIO()) as out):
+            info.main(['select', '--force', '--site', 'https://example.org'])
+        self.assertIn('tag=production-1295\n', out.getvalue())
+        info.check_not_downgrade(1295, 1296, True)
+
+    def test_check_is_not_outdated_before_first_publish(self):
+        with (patch.object(info, 'fetch_releases', return_value=[release(1296)]),
+              patch.object(info, 'live_build', return_value=None),
+              patch.dict('os.environ', {'GITHUB_OUTPUT': ''}), redirect_stdout(io.StringIO()) as out):
+            info.main(['check', '--site', 'https://example.org'])
+        self.assertEqual(out.getvalue(), 'outdated=false\ntag=production-1296\n')
