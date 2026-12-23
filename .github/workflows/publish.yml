@@ -87,6 +87,15 @@ jobs:
           persist-credentials: false
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
+      # The verify job checked this too, but "Re-run failed jobs" repeats only this job, maybe after a newer publish.
+      - name: Refuse to replace a newer live build
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [[ "$FORCE" != true ]]; then
+            python3 scripts/release_info.py guard --tag="$TAG" --site https://flatpak.andbible.org
+          fi
       - name: Prepare the manifest and metadata
         env:
           TAG: ${{ needs.verify.outputs.tag }}

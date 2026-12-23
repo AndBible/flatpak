@@ -115,9 +115,18 @@ def main(argv=None):
     select.add_argument('--tag')
     select.add_argument('--force', action='store_true')
     select.add_argument('--site', required=True)
+    guard = sub.add_parser('guard')
+    guard.add_argument('--tag', required=True)
+    guard.add_argument('--site', required=True)
     sub.add_parser('check').add_argument('--site', required=True)
     args = parser.parse_args(argv)
     tag = getattr(args, 'tag', None)
+    if args.command == 'guard':
+        match = TAG.fullmatch(tag)
+        if not match:
+            raise ReleaseError('Expected a production-<versionCode> tag')
+        check_not_downgrade(int(match[1]), live_build(args.site), False)
+        return
     build = select_release(fetch_releases(tag), tag)
     if args.command == 'select':
         check_not_downgrade(build.build, None if args.force else live_build(args.site), args.force)

@@ -45,7 +45,7 @@ class VerifySourceTest(unittest.TestCase):
     def verify(self, tag=TAG, url=URL, digest=DIGEST, gh_status=0):
         env = dict(os.environ, PATH=f'{self.temp}/bin:{os.environ["PATH"]}', SERVED=str(self.served),
                    RECORD=str(self.temp / 'record'), TMPDIR=str(self.temp / 'scratch'), GH_STATUS=str(gh_status))
-        result = subprocess.run(['bash', str(ROOT / 'scripts/verify-source.sh'), tag, url, digest],
+        result = subprocess.run([str(ROOT / 'scripts/verify-source.sh'), tag, url, digest],
                                 env=env, text=True, capture_output=True)
         self.assertEqual(list((self.temp / 'scratch').iterdir()), [], 'the download was left behind')
         return result

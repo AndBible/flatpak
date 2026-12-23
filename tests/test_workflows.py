@@ -53,7 +53,36 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('          TAG: ${{ needs.verify.outputs.tag }}\n',
                       self.step('build', 'Sign and assemble the site'))
         # Selecting again could pick a release that was published after the verification.
-        self.assertNotRegex(self.jobs['build'], r'release_info\.py|steps\.release|inputs\.')
+        self.assertNotRegex(self.jobs['build'], r'release_info\.py select|steps\.release|inputs\.tag')
+
+    def test_build_repeats_the_downgrade_check_before_it_builds_or_signs(self):
+        # "Re-run failed jobs" repeats the build with the old result of the verify job, when a newer build may be live.
+        name = 'Refuse to replace a newer live build'
+        step = self.step('build', name)
+        self.assertLess(self.jobs['build'].index(name), self.jobs['build'].index('scripts/prepare.sh'))
+        env, script = step.split('        run: |\n', 1)
+        self.assertEqual(env, '''\
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          FORCE: ${{ inputs.force }}
+''')
+        script = '\n'.join(line[10:] for line in script.splitlines())
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / 'python3'
+            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\nexit 1\n')
+            fake.chmod(0o755)
+            for force in ('true', 'false', ''):
+                with self.subTest(force=force):
+                    capture = Path(directory) / f'args-{force}'
+                    env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'],
+                               CAPTURE=str(capture), FORCE=force, TAG='production-1296')
+                    result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script], env=env)
+                    self.assertEqual(result.returncode == 0, force == 'true')
+                    self.assertEqual(capture.exists(), force != 'true')
+                    if capture.exists():
+                        self.assertEqual(capture.read_text().splitlines(), [
+                            'scripts/release_info.py', 'guard', '--tag=production-1296',
+                            '--site', 'https://flatpak.andbible.org'])
 
     def test_verify_job_runs_on_the_plain_runner_without_the_signing_environment(self):
         job = self.jobs['verify']

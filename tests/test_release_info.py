@@ -128,6 +128,24 @@ class ReleaseTest(unittest.TestCase):
               self.assertRaisesRegex(info.ReleaseError, 'downgrade')):
             info.main(['select', '--site', 'https://example.org'])
 
+    def test_guard_compares_the_given_tag_to_the_live_build_only(self):
+        for live, refused in ((1296, False), (None, False), (1297, True)):
+            with (self.subTest(live=live),
+                  patch.object(info, 'fetch_releases', side_effect=AssertionError('release selected again')),
+                  patch.object(info, 'live_build', return_value=live)):
+                arguments = ['guard', '--tag=production-1296', '--site', 'https://example.org']
+                if refused:
+                    with self.assertRaisesRegex(info.ReleaseError, 'downgrade'):
+                        info.main(arguments)
+                else:
+                    info.main(arguments)
+
+    def test_guard_refuses_an_empty_or_invalid_tag(self):
+        for tag in ('', 'beta-1296'):
+            with (self.subTest(tag=tag), patch.object(info, 'live_build', return_value=None),
+                  self.assertRaisesRegex(info.ReleaseError, 'Expected a production')):
+                info.main(['guard', f'--tag={tag}', '--site', 'https://example.org'])
+
     def test_check_compares_live_build_to_selected_release(self):
         for live, expected in ((1295, 'true'), (1296, 'false'), (1297, 'false')):
             with (self.subTest(live=live),
