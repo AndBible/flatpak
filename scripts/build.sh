@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
+# Modified by the AndBible project (Apache-2.0); credits in https://github.com/AndBible/flatpak#credits-and-licence
 set -euo pipefail
 
 if [[ $# != 2 ]]; then

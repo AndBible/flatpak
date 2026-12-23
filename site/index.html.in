@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project. -->
+<!-- Modified by the AndBible project (Apache-2.0); credits in https://github.com/AndBible/flatpak#credits-and-licence -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -47,7 +47,6 @@
 flatpak update org.andbible.AndBible
 flatpak uninstall org.andbible.AndBible</code></pre>
     <p>This package is for x86-64 Linux. Your data lives in <code>~/.var/app/org.andbible.AndBible/</code>.</p>
-    <p>Switching from mcepl's repository? Uninstall that copy without <code>--delete-data</code>, then install from this page. Your app data stays in place.</p>
   </section>
   <section aria-labelledby="signature">
     <h2 id="signature">Signing key</h2>
@@ -55,7 +54,6 @@ flatpak uninstall org.andbible.AndBible</code></pre>
   </section>
   <footer>
     <p><a href="https://andbible.org">AndBible website</a> &middot; <a href="https://github.com/AndBible/and-bible/issues">Report an issue</a> &middot; <a href="https://github.com/AndBible/flatpak">Packaging source</a></p>
-    <p>Based on <a href="https://github.com/mcepl/andbible-flatpak">mcepl's AndBible Flatpak</a>. Thank you for making this repository possible.</p>
   </footer>
 </main>
 </html>

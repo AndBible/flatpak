@@ -1,4 +1,4 @@
-<!-- Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project. -->
+<!-- Modified by the AndBible project (Apache-2.0); credits in https://github.com/AndBible/flatpak#credits-and-licence -->
 
 # AndBible Flatpak repository
 
@@ -11,7 +11,7 @@ flatpak update org.andbible.AndBible
 flatpak uninstall org.andbible.AndBible
 ```
 
-Flatpak offers to add Flathub for the Freedesktop 26.08 runtime if needed. AndBible updates through Flatpak rather than its own update checker. App data lives in `~/.var/app/org.andbible.AndBible/`. If switching from mcepl's Flatpak, uninstall it without `--delete-data` and reinstall from this repository. For other package types, use AndBible's backup and restore instead.
+Flatpak offers to add Flathub for the Freedesktop 26.08 runtime if needed. AndBible updates through Flatpak rather than its own update checker. App data lives in `~/.var/app/org.andbible.AndBible/`. To move data from another package type, use AndBible's backup and restore.
 
 For a few minutes after a publish, GitHub Pages caching may cause `flatpak update` to fail; wait a few minutes and retry.
 
@@ -88,6 +88,6 @@ scripts/smoke-test.sh "$work/site" "$version"
 
 ## Credits and licence
 
-This packaging adapts [mcepl's AndBible Flatpak](https://github.com/mcepl/andbible-flatpak), including the workaround for the Linux launcher that can crash when the kernel allocates small pipes. This packaging is licensed under the [Apache License 2.0](LICENSE).
+Thanks to [mcepl's AndBible Flatpak](https://github.com/mcepl/andbible-flatpak), which this packaging is adapted from, including the workaround for the Linux launcher that can crash when the kernel allocates small pipes. This packaging is licensed under the [Apache License 2.0](LICENSE).
 
 This repository repackages the production tarball. The matching AndBible source is in [AndBible/and-bible](https://github.com/AndBible/and-bible/tags) at the same `production-<build>` tag, published in [the site's version.txt](https://flatpak.andbible.org/version.txt). AndBible itself is licensed under GPL-3.0-or-later. The [parked Flathub packaging](https://github.com/AndBible/and-bible/tree/ios/packaging/flatpak) builds from source and is separate.
