@@ -156,7 +156,7 @@ class SiteTest(unittest.TestCase):
     def test_no_snippet_mixes_removal_with_other_actions(self):
         self.assert_site_built()
         for label, text in Page((self.site / 'index.html').read_text()).snippets:
-            removes = {bool(re.search(r'\b(uninstall|remove|rm)\b', line)) 
+            removes = {bool(re.search(r'\b(uninstall|remove|rm)\b', command))
                        for command in re.split(r'\n|&&|\|\||;|\|', text)}
             self.assertEqual(len(removes), 1, label)
 
