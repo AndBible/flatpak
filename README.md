@@ -27,7 +27,9 @@ The manifest does not grant access to the home directory. File selection uses po
 
 ## Publishing
 
-The release script in [AndBible/and-bible](https://github.com/AndBible/and-bible) dispatches `publish.yml` after the production tarball is published, when `FLATPAK_REPO_ENABLED` is `true`. A push to `main` can also republish; omit `tag` to select the highest production build number with a Linux x64 tarball. The job checks the tarball against the GitHub asset digest, reads desktop metadata at that tag, builds and signs a fresh OSTree repository, installs it from the generated Flatpak ref, and checks startup before deploying to Pages. The repository retains only the current app build, with no static deltas, and the site must fit under 900 MB.
+The release script in [AndBible/and-bible](https://github.com/AndBible/and-bible) dispatches `publish.yml` after the production tarball is published, when `FLATPAK_REPO_ENABLED` is `true`. A push to `main` can also republish; omit `tag` to select the highest production build number with a Linux x64 tarball. A first job, without the signing key, checks the tarball against the GitHub asset digest and requires its [build attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations): the `desktop.yml` workflow of AndBible/and-bible must have built it from the release tag. A tarball added to a release in any other way is not published. If the check fails, nothing is built, signed or deployed, and the live site stays as it is.
+
+The next job builds from that same digest. It reads desktop metadata at that tag, builds and signs a fresh OSTree repository, installs it from the generated Flatpak ref, and checks startup before deploying to Pages. The repository retains only the current app build, with no static deltas, and the site must fit under 900 MB.
 
 The `signing` environment must allow deployments only from `main`. Configure its secret as described in [the signing instructions](keys/README.md). Set the Pages source to GitHub Actions and the custom domain to `flatpak.andbible.org`. For the first publish use `force=true`, which skips the live version check before the domain and certificate are ready. Verify the live install before enabling the release-script switch.
 
@@ -61,12 +63,13 @@ gh variable set FLATPAK_REPO_ENABLED -R AndBible/and-bible --body true
 
 ## Local build
 
-Install Flatpak, Flatpak Builder, OSTree, GnuPG, Python 3, curl, desktop-file-utils and AppStream. The smoke script uses a disposable Flatpak installation and app profile.
+Install Flatpak, Flatpak Builder, OSTree, GnuPG, Python 3, curl, desktop-file-utils and AppStream. To check the build attestation too, install the [GitHub CLI](https://cli.github.com) and log in with `gh auth login`. The smoke script uses a disposable Flatpak installation and app profile.
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 # Copy the tag, URL and sha256 values printed by this command:
 python3 scripts/release_info.py select --force --site https://flatpak.andbible.org
+scripts/verify-source.sh "$tag" "$url" "$sha256"
 work=$(mktemp -d)
 scripts/prepare.sh "$tag" "$url" "$sha256" "$work/build"
 FLATPAK_BUILDER_ARGS=--user scripts/build.sh "$work/build" "$work/repo"
