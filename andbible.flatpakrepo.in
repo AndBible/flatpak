@@ -1,3 +1,4 @@
+# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
 [Flatpak Repo]
 Title=AndBible
 Url=@FLATPAK_REPO_URL@/repo/

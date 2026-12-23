@@ -1,3 +1,4 @@
+# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
 # Repackage the official Linux x86-64 jpackage image.
 app-id: org.andbible.AndBible
 

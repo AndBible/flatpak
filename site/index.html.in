@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +11,7 @@
     :root { color-scheme: dark; --paper:#131d19; --card:#1d2b24; --ink:#f1ead9; --muted:#bdcbbd; --rule:#3b4e43; --accent:#aaddaa; --button:#14281a; --wash:#243c2c; }
   }
   * { box-sizing:border-box; }
-  body { margin:0; color:var(--ink); background:linear-gradient(145deg,var(--wash),transparent 40rem),var(--paper); font:1rem/1.6 sans-serif; }
+  body { margin:0; min-height:100vh; color:var(--ink); background:linear-gradient(145deg,var(--wash),transparent 40rem) no-repeat,var(--paper); font:1rem/1.6 sans-serif; }
   main { max-width:46rem; margin:auto; padding:clamp(2rem,7vw,5rem) 1rem 2rem; }
   header { border-bottom:1px solid var(--rule); padding-bottom:1.75rem; }
   img { float:right; width:clamp(3.5rem,12vw,6rem); height:auto; margin-left:1rem; }
@@ -43,8 +44,8 @@
   <section aria-labelledby="manage">
     <h2 id="manage">Run, update or uninstall</h2>
     <pre><code>flatpak run org.andbible.AndBible
-flatpak update --user org.andbible.AndBible
-flatpak uninstall --user org.andbible.AndBible</code></pre>
+flatpak update org.andbible.AndBible
+flatpak uninstall org.andbible.AndBible</code></pre>
     <p>This package is for x86-64 Linux. Your data lives in <code>~/.var/app/org.andbible.AndBible/</code>.</p>
     <p>Switching from mcepl's repository? Uninstall that copy without <code>--delete-data</code>, then install from this page. Your app data stays in place.</p>
   </section>

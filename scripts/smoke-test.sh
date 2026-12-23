@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
 set -euo pipefail
 
 if [[ $# != 2 || ! $2 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

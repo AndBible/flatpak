@@ -1,3 +1,5 @@
+<!-- Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project. -->
+
 # AndBible Flatpak repository
 
 This repository publishes the official x86-64 Flatpak of [AndBible](https://andbible.org), an offline Bible study app. It packages stable releases only.
@@ -5,10 +7,13 @@ This repository publishes the official x86-64 Flatpak of [AndBible](https://andb
 ```sh
 flatpak install --user https://flatpak.andbible.org/andbible.flatpakref
 flatpak run org.andbible.AndBible
-flatpak update --user org.andbible.AndBible
+flatpak update org.andbible.AndBible
+flatpak uninstall org.andbible.AndBible
 ```
 
 Flatpak offers to add Flathub for the Freedesktop 26.08 runtime if needed. AndBible updates through Flatpak rather than its own update checker. App data lives in `~/.var/app/org.andbible.AndBible/`. If switching from mcepl's Flatpak, uninstall it without `--delete-data` and reinstall from this repository. For other package types, use AndBible's backup and restore instead.
+
+For a few minutes after a publish, GitHub Pages caching may cause `flatpak update` to fail; wait a few minutes and retry.
 
 ## Sandbox permissions
 
@@ -34,11 +39,24 @@ gh workflow enable check.yml -R AndBible/flatpak
 
 ### Roll back
 
-Before rolling back, pause production release dispatches and pushes to `main` in this repository. Disable the daily check and cancel any queued or running publishes, or they may republish the release being rolled back. Then dispatch the older tag with `force=true`. The job builds a new OSTree commit: redeploying an older Pages artifact instead will not roll back existing Flatpak installs. Resume the normal triggers after the fixed release is live.
+Before rolling back, pause pushes to `main` in this repository and turn off both automatic dispatches:
 
 ```sh
 gh workflow disable check.yml -R AndBible/flatpak
+gh variable set FLATPAK_REPO_ENABLED -R AndBible/and-bible --body false
+```
+
+Cancel any queued or running publishes so they do not republish the release being rolled back. Then dispatch the older tag with `force=true`, using the actual rollback tag in place of `production-1295`:
+
+```sh
 gh workflow run publish.yml -R AndBible/flatpak -f tag=production-1295 -f force=true
+```
+
+The job builds a new OSTree commit: redeploying an older Pages artifact instead will not roll back existing Flatpak installs. Manually dispatch `publish.yml` for the fixed production tag. Once it is live on Pages, resume normal pushes to `main` and turn both automatic dispatches back on:
+
+```sh
+gh workflow enable check.yml -R AndBible/flatpak
+gh variable set FLATPAK_REPO_ENABLED -R AndBible/and-bible --body true
 ```
 
 ## Local build
@@ -70,4 +88,6 @@ scripts/smoke-test.sh "$work/site" "$version"
 
 ## Credits and licence
 
-This packaging adapts [mcepl's AndBible Flatpak](https://github.com/mcepl/andbible-flatpak), including the workaround for the Linux launcher that can crash when the kernel allocates small pipes. The packaging is licensed under the [Apache License 2.0](LICENSE); AndBible itself is GPL-3.0-or-later. This repository repackages the production tarball; the [parked Flathub packaging](https://github.com/AndBible/and-bible/tree/ios/packaging/flatpak) in `and-bible` builds from source and is separate.
+This packaging adapts [mcepl's AndBible Flatpak](https://github.com/mcepl/andbible-flatpak), including the workaround for the Linux launcher that can crash when the kernel allocates small pipes. This packaging is licensed under the [Apache License 2.0](LICENSE).
+
+This repository repackages the production tarball. The matching AndBible source is in [AndBible/and-bible](https://github.com/AndBible/and-bible/tags) at the same `production-<build>` tag, published in [the site's version.txt](https://flatpak.andbible.org/version.txt). AndBible itself is licensed under GPL-3.0-or-later. The [parked Flathub packaging](https://github.com/AndBible/and-bible/tree/ios/packaging/flatpak) builds from source and is separate.

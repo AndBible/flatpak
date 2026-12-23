@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
 # Publish only the selected app commit and the newly generated repository metadata.
 set -euo pipefail
 
