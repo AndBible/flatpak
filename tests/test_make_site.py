@@ -156,7 +156,8 @@ class SiteTest(unittest.TestCase):
     def test_no_snippet_mixes_removal_with_other_actions(self):
         self.assert_site_built()
         for label, text in Page((self.site / 'index.html').read_text()).snippets:
-            removes = {bool(re.search(r'\b(uninstall|remove|rm)\b', line)) for line in text.splitlines()}
+            removes = {bool(re.search(r'\b(uninstall|remove|rm)\b', line)) 
+                       for command in re.split(r'\n|&&|\|\||;|\|', text)}
             self.assertEqual(len(removes), 1, label)
 
     def test_copy_buttons_come_from_an_inline_script_alone(self):
@@ -169,5 +170,5 @@ class SiteTest(unittest.TestCase):
         self.assertEqual([attrs for tag, attrs in page.tags if tag == 'script'], [{}])
         for text in ('if (!navigator.clipboard', "createElement('button')", "button.type = 'button'",
                      "'aria-label'", "'aria-live', 'polite'", 'writeText(code.textContent.trim())',
-                     'selectNodeContents(code)'):
+                     'selectNodeContents(code)', 'addRange(range)', 'pre.after(button)', "'Copied'", 'setTimeout('):
             self.assertIn(text, page.script)

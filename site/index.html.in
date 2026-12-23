@@ -90,6 +90,8 @@
           status.textContent = '';
         }, 2000);
       }, () => {
+        clearTimeout(timer);
+        button.textContent = 'Copy';
         const range = document.createRange();
         range.selectNodeContents(code);
         getSelection().removeAllRanges();
