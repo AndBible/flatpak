@@ -34,7 +34,7 @@ gh workflow enable check.yml -R AndBible/flatpak
 
 ### Roll back
 
-Disable the daily check before deliberately publishing an older production tag, or it will republish the latest release. Re-enable the check after the fixed release is live.
+Before rolling back, pause production release dispatches and pushes to `main` in this repository. Disable the daily check and cancel any queued or running publishes, or they may republish the release being rolled back. Then dispatch the older tag with `force=true`. The job builds a new OSTree commit: redeploying an older Pages artifact instead will not roll back existing Flatpak installs. Resume the normal triggers after the fixed release is live.
 
 ```sh
 gh workflow disable check.yml -R AndBible/flatpak
@@ -43,7 +43,7 @@ gh workflow run publish.yml -R AndBible/flatpak -f tag=production-1295 -f force=
 
 ## Local build
 
-Install Flatpak, Flatpak Builder, OSTree, GnuPG, Python 3, curl, desktop-file-utils and AppStream. Use a disposable user if you already have the app installed; the smoke script does not overwrite your user installation.
+Install Flatpak, Flatpak Builder, OSTree, GnuPG, Python 3, curl, desktop-file-utils and AppStream. The smoke script uses a disposable Flatpak installation and app profile.
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

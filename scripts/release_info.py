@@ -40,7 +40,8 @@ def select_release(releases: list[dict], tag: str | None) -> Release:
         if not match or release.get('draft') or release.get('prerelease') or tag not in (None, name):
             continue
         filename = f'andbible-desktop-{name}-linux-x64.tar.gz'
-        asset = next((a for a in release['assets'] if a.get('name') == filename), None)
+        asset = next((a for a in release['assets']
+                      if a.get('name') == filename and a.get('state') == 'uploaded'), None)
         if asset is not None:
             candidates.append((int(match[1]), name, filename, asset))
     if not candidates:
@@ -82,7 +83,13 @@ def fetch_releases(tag=None):
 def live_build(url: str, opener=urllib.request.urlopen) -> int | None:
     try:
         with opener(f'{url.rstrip("/")}/version.txt', timeout=TIMEOUT) as response:
-            text = response.read(128).decode('ascii')
+            if response.status != 200:
+                raise ReleaseError(f'Unexpected HTTP status for version.txt: {response.status}')
+            expected_bytes = response.length
+            body = response.read(128)
+            if expected_bytes is not None and len(body) != expected_bytes:
+                raise ReleaseError('Incomplete or oversized version.txt response')
+            text = body.decode('ascii')
     except urllib.error.HTTPError as exc:
         exc.close()
         if exc.code == 404:
@@ -90,7 +97,7 @@ def live_build(url: str, opener=urllib.request.urlopen) -> int | None:
         raise ReleaseError(f'Could not read the live build: {exc}') from exc
     except (OSError, UnicodeError, http.client.HTTPException) as exc:
         raise ReleaseError(f'Could not read the live build: {exc}') from exc
-    match = TAG.fullmatch(text.removesuffix('\n'))
+    match = TAG.fullmatch(text[:-1]) if text.endswith('\n') else None
     if not match:
         raise ReleaseError('Live version.txt does not contain one production tag')
     return int(match[1])

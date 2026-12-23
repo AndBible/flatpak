@@ -4,6 +4,14 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
+
+
+class Response(io.BytesIO):
+    status = 200
+    length = None
 
 from scripts import release_info as info
 
@@ -12,7 +20,7 @@ def release(build, *, tag=None, complete=True, digest='sha256:' + 'a' * 64, draf
     tag = tag or f'production-{build}'
     name = f'andbible-desktop-{tag}-linux-x64.tar.gz'
     return dict(tag_name=tag, draft=draft, prerelease=prerelease, assets=[dict(
-        name=name, digest=digest, browser_download_url=url or
+        name=name, state='uploaded', digest=digest, browser_download_url=url or
         f'https://github.com/AndBible/and-bible/releases/download/{tag}/{name}')]
         if complete else [dict(name='android.apk')])
 
@@ -28,6 +36,13 @@ class ReleaseTest(unittest.TestCase):
         releases = [release(1), release(2, draft=True), release(3, prerelease=True),
                     release(4, tag='beta-4'), release(5, tag='test-5')]
         self.assertEqual(info.select_release(releases, None).build, 1)
+
+    def test_incomplete_upload_is_skipped(self):
+        partial = release(1297, digest=None)
+        partial['assets'][0]['state'] = 'starter'
+        self.assertEqual(info.select_release([release(1296), partial], None).build, 1296)
+        with self.assertRaisesRegex(info.ReleaseError, 'tarball'):
+            info.select_release([partial], 'production-1297')
 
     def test_explicit_tag_is_used(self):
         self.assertEqual(info.select_release([release(1296), release(1295)], 'production-1295').build, 1295)
@@ -64,10 +79,32 @@ class ReleaseTest(unittest.TestCase):
                 info.live_build('https://example.org', unavailable)
         for data in (b'garbage', b'production-1296\nproduction-1295\n', b'\xff'):
             with self.subTest(data=data), self.assertRaises(info.ReleaseError):
-                info.live_build('https://example.org', lambda *a, **k: io.BytesIO(data))
+                info.live_build('https://example.org', lambda *a, **k: Response(data))
+
+    def test_live_build_refuses_a_truncated_or_partial_http_response(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(206 if self.path.startswith('/partial') else 200)
+                self.send_header('Content-Length', '16')
+                self.end_headers()
+                self.wfile.write(b'production-1296\n' if self.path.startswith('/partial') else b'production-1296')
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(('127.0.0.1', 0), Handler) as server:
+            thread = Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                for path in ('/truncated', '/partial'):
+                    with self.subTest(path=path), self.assertRaises(info.ReleaseError):
+                        info.live_build(f'http://127.0.0.1:{server.server_port}{path}', urlopen)
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_live_build_reads_the_tag(self):
-        self.assertEqual(info.live_build('https://example.org/', lambda *a, **k: io.BytesIO(b'production-1296\n')), 1296)
+        self.assertEqual(info.live_build('https://example.org/', lambda *a, **k: Response(b'production-1296\n')), 1296)
 
     def test_lower_build_is_refused(self):
         with self.assertRaisesRegex(info.ReleaseError, 'downgrade'):
