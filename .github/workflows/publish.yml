@@ -1,3 +1,4 @@
+# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
 name: Publish Flatpak repository
 run-name: Publish ${{ inputs.tag || 'latest' }}
 
@@ -7,6 +8,8 @@ on:
     paths-ignore:
       - '**.md'
       - LICENSE
+      - 'tests/**'
+      - .github/workflows/check.yml
   workflow_dispatch:
     inputs:
       tag:

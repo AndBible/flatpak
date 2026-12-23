@@ -1,4 +1,7 @@
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,7 +16,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_every_action_and_image_is_pinned(self):
         for text in (self.publish, self.check):
-            actions = re.findall(r'^\s*uses:\s*(\S+)', text, re.MULTILINE)
+            actions = re.findall(r'^\s*(?:-\s+)?uses:\s*(\S+)', text, re.MULTILINE)
             self.assertTrue(actions)
             for action in actions:
                 self.assertRegex(action, r'^[^@]+@[0-9a-f]{40}$')
@@ -29,10 +32,58 @@ class WorkflowTest(unittest.TestCase):
 
     def test_no_expression_inside_run_blocks(self):
         for text in (self.publish, self.check):
-            commands = re.findall(r'^( +)run: *(.*(?:\n(?=\1 +).*)*)', text, re.MULTILINE)
+            lines = text.splitlines()
+            commands = []
+            for index, line in enumerate(lines):
+                match = re.match(r'^( *)(?:- +)?run: *(.*)$', line)
+                if not match:
+                    continue
+                indent, command = match.groups()
+                if command.startswith('|') or command.startswith('>'):
+                    body = []
+                    for following in lines[index + 1:]:
+                        if following.strip() and len(following) - len(following.lstrip()) <= len(indent):
+                            break
+                        body.append(following)
+                    command += '\n' + '\n'.join(body)
+                commands.append(command)
             self.assertTrue(commands)
-            for _, command in commands:
+            for command in commands:
                 self.assertNotIn('${{', command)
+
+    def test_publish_build_guards_and_concurrency(self):
+        build = self.publish.split('  build:\n', 1)[1].split('\n  deploy:', 1)[0]
+        self.assertRegex(build, r"(?m)^    if: github\.ref == 'refs/heads/main'$")
+        self.assertRegex(build, r'(?m)^    environment: signing$')
+        self.assertRegex(self.publish, r'(?m)^concurrency:\n  group: publish\n  cancel-in-progress: false$')
+
+    def test_select_step_force_is_wired_and_controls_real_shell(self):
+        step = self.publish.split('      - name: Select the release\n', 1)[1].split('\n      - name:', 1)[0]
+        self.assertRegex(step, r'(?m)^          FORCE: \$\{\{ inputs\.force \}\}$')
+        script = step.split('        run: |\n', 1)[1]
+        script = '\n'.join(line[10:] for line in script.splitlines())
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / 'python3'
+            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE"\n')
+            fake.chmod(0o755)
+            for force in ('true', 'false', '', 'TRUE'):
+                with self.subTest(force=force):
+                    capture = Path(directory) / f'args-{force}'
+                    env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'],
+                               CAPTURE=str(capture), FORCE=force, TAG='production-1296')
+                    subprocess.run(['bash', '-e', '-c', script], env=env, check=True)
+                    args = capture.read_text().splitlines()
+                    self.assertIn('--tag=production-1296', args)
+                    self.assertEqual('--force' in args, force == 'true')
+
+    def test_push_ignores_non_publishing_changes(self):
+        push = self.publish.split('  push:\n', 1)[1].split('  workflow_dispatch:', 1)[0]
+        ignored = re.search(r'(?m)^    paths-ignore:\n((?:      - .*\n)+)', push)
+        self.assertIsNotNone(ignored)
+        patterns = [line.strip()[2:].strip("'\"") for line in ignored.group(1).splitlines()]
+        for pattern in ('**.md', 'LICENSE', 'tests/**', '.github/workflows/check.yml'):
+            with self.subTest(pattern=pattern):
+                self.assertIn(pattern, patterns)
 
     def test_run_name_is_the_contract(self):
         self.assertIn("run-name: Publish ${{ inputs.tag || 'latest' }}\n", self.publish)

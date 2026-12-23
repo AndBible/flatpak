@@ -121,6 +121,22 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn('tag=production-1295\n', out.getvalue())
         info.check_not_downgrade(1295, 1296, True)
 
+    def test_select_refuses_when_live_build_is_newer(self):
+        with (patch.object(info, 'fetch_releases', return_value=[release(1295)]),
+              patch.object(info, 'live_build', return_value=1296),
+              patch.dict('os.environ', {'GITHUB_OUTPUT': ''}),
+              self.assertRaisesRegex(info.ReleaseError, 'downgrade')):
+            info.main(['select', '--site', 'https://example.org'])
+
+    def test_check_compares_live_build_to_selected_release(self):
+        for live, expected in ((1295, 'true'), (1296, 'false'), (1297, 'false')):
+            with (self.subTest(live=live),
+                  patch.object(info, 'fetch_releases', return_value=[release(1296)]),
+                  patch.object(info, 'live_build', return_value=live),
+                  patch.dict('os.environ', {'GITHUB_OUTPUT': ''}), redirect_stdout(io.StringIO()) as out):
+                info.main(['check', '--site', 'https://example.org'])
+                self.assertEqual(out.getvalue(), f'outdated={expected}\ntag=production-1296\n')
+
     def test_check_is_not_outdated_before_first_publish(self):
         with (patch.object(info, 'fetch_releases', return_value=[release(1296)]),
               patch.object(info, 'live_build', return_value=None),

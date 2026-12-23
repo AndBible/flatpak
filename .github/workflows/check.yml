@@ -1,3 +1,4 @@
+# Adapted from mcepl/andbible-flatpak (Apache-2.0); modified by the AndBible project.
 name: Check for a newer production release
 
 on:
