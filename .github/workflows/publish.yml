@@ -1,0 +1,107 @@
+name: Publish Flatpak repository
+run-name: Publish ${{ inputs.tag || 'latest' }}
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - LICENSE
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Production tag (blank selects the highest complete version)
+        type: string
+        required: false
+      force:
+        description: Skip the live version check (first publish or rollback)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: signing
+    defaults:
+      run:
+        shell: bash
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions@sha256:da1a416ff36581a49002a90a5c02450b0b402f3c7334a3810e359d845ae293dd
+      options: --privileged
+      # Keep the runtimes of the image on a writable volume, outside overlayfs.
+      volumes:
+        - /var/lib/flatpak
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Select the release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=()
+          if [[ -n "$TAG" ]]; then args+=(--tag="$TAG"); fi
+          if [[ "$FORCE" == true ]]; then args+=(--force); fi
+          python3 scripts/release_info.py select --site https://flatpak.andbible.org "${args[@]}"
+      - name: Prepare the manifest and metadata
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          URL: ${{ steps.release.outputs.url }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: scripts/prepare.sh "$TAG" "$URL" "$SHA256" builddir
+      - name: Validate metadata
+        run: |
+          desktop-file-validate builddir/org.andbible.AndBible.desktop
+          appstreamcli validate --no-net --explain builddir/org.andbible.AndBible.metainfo.xml
+      - name: Build and verify the source digest
+        run: scripts/build.sh builddir repo
+      - name: Sign and assemble the site
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          : "${FLATPAK_GPG_PRIVATE_KEY:?The signing environment secret is missing}"
+          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/flatpak-gpg.XXXXXXXX")
+          export GNUPGHOME
+          trap 'gpgconf --kill all || true; rm -rf -- "$GNUPGHOME"' EXIT
+          secret=$FLATPAK_GPG_PRIVATE_KEY
+          unset FLATPAK_GPG_PRIVATE_KEY
+          printf '%s' "$secret" | gpg --batch --quiet --import
+          unset secret
+          scripts/make-site.sh repo _site "$TAG" "$(<builddir/version.txt)"
+      - name: Install from the site and start the application
+        run: scripts/smoke-test.sh _site "$(<builddir/version.txt)"
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

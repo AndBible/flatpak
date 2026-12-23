@@ -84,6 +84,7 @@ def live_build(url: str, opener=urllib.request.urlopen) -> int | None:
         with opener(f'{url.rstrip("/")}/version.txt', timeout=TIMEOUT) as response:
             text = response.read(128).decode('ascii')
     except urllib.error.HTTPError as exc:
+        exc.close()
         if exc.code == 404:
             return None
         raise ReleaseError(f'Could not read the live build: {exc}') from exc

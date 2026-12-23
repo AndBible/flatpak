@@ -1,0 +1,73 @@
+# AndBible Flatpak repository
+
+This repository publishes the official x86-64 Flatpak of [AndBible](https://andbible.org), an offline Bible study app. It packages stable releases only.
+
+```sh
+flatpak install --user https://flatpak.andbible.org/andbible.flatpakref
+flatpak run org.andbible.AndBible
+flatpak update --user org.andbible.AndBible
+```
+
+Flatpak offers to add Flathub for the Freedesktop 26.08 runtime if needed. AndBible updates through Flatpak rather than its own update checker. App data lives in `~/.var/app/org.andbible.AndBible/`. If switching from mcepl's Flatpak, uninstall it without `--delete-data` and reinstall from this repository. For other package types, use AndBible's backup and restore instead.
+
+## Sandbox permissions
+
+- Network: download Bible modules and use optional sync.
+- X11 and shared IPC: the packaged Java desktop UI.
+- PulseAudio: text-to-speech.
+- DRI device access: graphics for Compose and the embedded browser.
+- `org.freedesktop.secrets`: the desktop keyring for sync credentials.
+
+The manifest does not grant access to the home directory. File selection uses portals.
+
+## Publishing
+
+The release script in [AndBible/and-bible](https://github.com/AndBible/and-bible) dispatches `publish.yml` after the production tarball is published, when `FLATPAK_REPO_ENABLED` is `true`. A push to `main` can also republish; omit `tag` to select the highest production build number with a Linux x64 tarball. The job checks the tarball against the GitHub asset digest, reads desktop metadata at that tag, builds and signs a fresh OSTree repository, installs it from the generated Flatpak ref, and checks startup before deploying to Pages. The repository retains only the current app build, with no static deltas, and the site must fit under 900 MB.
+
+The `signing` environment must allow deployments only from `main`. Configure its secret as described in [the signing instructions](keys/README.md). Set the Pages source to GitHub Actions and the custom domain to `flatpak.andbible.org`. For the first publish use `force=true`, which skips the live version check before the domain and certificate are ready. Verify the live install before enabling the release-script switch.
+
+`check.yml` is a daily backup; it dispatches the publisher only if the existing site is behind. If GitHub disables the schedule after 60 days without repository activity, re-enable it with:
+
+```sh
+gh workflow enable check.yml -R AndBible/flatpak
+```
+
+### Roll back
+
+Disable the daily check before deliberately publishing an older production tag, or it will republish the latest release. Re-enable the check after the fixed release is live.
+
+```sh
+gh workflow disable check.yml -R AndBible/flatpak
+gh workflow run publish.yml -R AndBible/flatpak -f tag=production-1295 -f force=true
+```
+
+## Local build
+
+Install Flatpak, Flatpak Builder, OSTree, GnuPG, Python 3, curl, desktop-file-utils and AppStream. Use a disposable user if you already have the app installed; the smoke script does not overwrite your user installation.
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# Copy the tag, URL and sha256 values printed by this command:
+python3 scripts/release_info.py select --force --site https://flatpak.andbible.org
+work=$(mktemp -d)
+scripts/prepare.sh "$tag" "$url" "$sha256" "$work/build"
+FLATPAK_BUILDER_ARGS=--user scripts/build.sh "$work/build" "$work/repo"
+python3 -m unittest discover -s tests -v
+```
+
+To sign a local build, use a throwaway key. The private key never goes into the checkout. The `EXIT` trap below assumes a disposable shell and removes both keyring and build outputs when that shell exits.
+
+```sh
+export GNUPGHOME=$(mktemp -d)
+trap 'gpgconf --kill all; rm -rf -- "$GNUPGHOME" "$work"' EXIT
+gpg --batch --passphrase '' --quick-generate-key 'AndBible Flatpak TEST' rsa4096 sign never
+gpg --batch --export > "$work/public.gpg"
+version=$(<"$work/build/version.txt")
+PUBLIC_KEY_FILE="$work/public.gpg" FLATPAK_REPO_URL=http://127.0.0.1:8765 \
+  scripts/make-site.sh "$work/repo" "$work/site" "$tag" "$version"
+scripts/smoke-test.sh "$work/site" "$version"
+```
+
+## Credits and licence
+
+This packaging adapts [mcepl's AndBible Flatpak](https://github.com/mcepl/andbible-flatpak), including the workaround for the Linux launcher that can crash when the kernel allocates small pipes. The packaging is licensed under the [Apache License 2.0](LICENSE); AndBible itself is GPL-3.0-or-later. This repository repackages the production tarball; the [parked Flathub packaging](https://github.com/AndBible/and-bible/tree/ios/packaging/flatpak) in `and-bible` builds from source and is separate.
