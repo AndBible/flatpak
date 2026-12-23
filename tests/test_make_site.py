@@ -1,9 +1,11 @@
 import base64
 import configparser
 import os
+import re
 import subprocess
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +17,32 @@ URL = 'http://127.0.0.1:8765'
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs).stdout
+
+
+class Page(HTMLParser):
+    """The tags of a page, the text of its inline scripts, and the label and text of its snippets."""
+
+    def __init__(self, text):
+        super().__init__()
+        self.tags, self.snippets, self.script, self.inside = [], [], '', None
+        self.feed(text)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+        if tag == 'pre':
+            self.snippets.append([dict(attrs).get('data-label'), ''])
+        if tag in ('pre', 'script'):
+            self.inside = tag
+
+    def handle_endtag(self, tag):
+        if tag == self.inside:
+            self.inside = None
+
+    def handle_data(self, data):
+        if self.inside == 'pre':
+            self.snippets[-1][1] += data
+        elif self.inside == 'script':
+            self.script += data
 
 
 class SiteTest(unittest.TestCase):
@@ -116,3 +144,30 @@ class SiteTest(unittest.TestCase):
         for name in ('andbible.flatpakref', 'andbible.flatpakrepo', 'index.html'):
             self.assertNotRegex((self.site / name).read_text(), r'@[A-Z_]+@')
         self.assertFalse(any(p.is_symlink() or p.name == '.lock' for p in self.site.rglob('*')))
+
+    def test_snippets_are_labelled_and_hold_exactly_the_commands(self):
+        self.assert_site_built()
+        self.assertEqual(Page((self.site / 'index.html').read_text()).snippets, [
+            ['install command', f'flatpak install --user {URL}/andbible.flatpakref'],
+            ['run command', f'flatpak run {APP}'],
+            ['update command', f'flatpak update {APP}'],
+            ['uninstall command', f'flatpak uninstall {APP}']])
+
+    def test_no_snippet_mixes_removal_with_other_actions(self):
+        self.assert_site_built()
+        for label, text in Page((self.site / 'index.html').read_text()).snippets:
+            removes = {bool(re.search(r'\b(uninstall|remove|rm)\b', line)) for line in text.splitlines()}
+            self.assertEqual(len(removes), 1, label)
+
+    def test_copy_buttons_come_from_an_inline_script_alone(self):
+        self.assert_site_built()
+        page = Page((self.site / 'index.html').read_text())
+        tags = [tag for tag, _ in page.tags]
+        # Without JavaScript there must be no button, so the markup has none.
+        self.assertNotIn('button', tags)
+        self.assertNotIn('link', tags)
+        self.assertEqual([attrs for tag, attrs in page.tags if tag == 'script'], [{}])
+        for text in ('if (!navigator.clipboard', "createElement('button')", "button.type = 'button'",
+                     "'aria-label'", "'aria-live', 'polite'", 'writeText(code.textContent.trim())',
+                     'selectNodeContents(code)'):
+            self.assertIn(text, page.script)
