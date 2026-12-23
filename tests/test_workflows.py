@@ -135,6 +135,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_select_step_force_is_wired_and_controls_real_shell(self):
         step = self.publish.split('      - name: Select the release\n', 1)[1].split('\n      - name:', 1)[0]
+        self.assertRegex(step, r'(?m)^          TAG: \$\{\{ inputs\.tag \}\}$')
         self.assertRegex(step, r'(?m)^          FORCE: \$\{\{ inputs\.force \}\}$')
         script = step.split('        run: |\n', 1)[1]
         script = '\n'.join(line[10:] for line in script.splitlines())
