@@ -1,0 +1,13 @@
+[Flatpak Ref]
+Title=AndBible
+Name=org.andbible.AndBible
+Branch=stable
+Url=@FLATPAK_REPO_URL@/repo/
+SuggestRemoteName=andbible
+Homepage=https://andbible.org
+Icon=@FLATPAK_REPO_URL@/icon.png
+Comment=Official AndBible Flatpak package
+Description=The AndBible desktop application, repackaged as a Flatpak from the official Linux build.
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+IsRuntime=false
+GPGKey=@GPG_KEY@
