@@ -1,0 +1,55 @@
+# Repackage the official Linux x86-64 jpackage image.
+app-id: org.andbible.AndBible
+
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+
+command: andbible
+branch: stable
+# The application ships its own translations inside its JARs.
+separate-locales: false
+
+finish-args:
+  # Module downloads from SWORD repositories and the optional sync.
+  - --share=network
+  # AWT (the bundled Java runtime) has no native Wayland support.
+  - --socket=x11
+  - --share=ipc
+  # Text-to-speech.
+  - --socket=pulseaudio
+  # GPU rendering for Skia and the embedded Chromium (CEF).
+  - --device=dri
+  # Sync credentials are kept in the desktop keyring.
+  - --talk-name=org.freedesktop.secrets
+
+modules:
+  - name: andbible
+    buildsystem: simple
+    build-options:
+      # Ship the upstream binaries untouched.
+      strip: false
+      no-debuginfo: true
+    build-commands:
+      - mkdir -p /app/andbible
+      - cp -a bin lib /app/andbible/
+      # Works around a start-up crash of the upstream launcher.
+      - sh relocate-classpath.sh /app/andbible /app/andbible
+      - install -Dm755 andbible.sh /app/bin/andbible
+      - install -Dm644 lib/andbible.png /app/share/icons/hicolor/512x512/apps/org.andbible.AndBible.png
+      - install -Dm644 org.andbible.AndBible.desktop /app/share/applications/org.andbible.AndBible.desktop
+      - install -Dm644 org.andbible.AndBible.metainfo.xml /app/share/metainfo/org.andbible.AndBible.metainfo.xml
+    sources:
+      - type: archive
+        only-arches:
+          - x86_64
+        url: @ASSET_URL@
+        sha256: @SHA256@
+      - type: file
+        path: andbible.sh
+      - type: file
+        path: relocate-classpath.sh
+      - type: file
+        path: org.andbible.AndBible.desktop
+      - type: file
+        path: org.andbible.AndBible.metainfo.xml
